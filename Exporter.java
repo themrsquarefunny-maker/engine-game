@@ -11,13 +11,16 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.security.MessageDigest;
-import java.util.HashMap;
 import java.util.Locale;
 import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+/**
+ * Exportador de APK. Las imágenes se optimizan a píxeles: se reducen con factor
+ * entero hasta 64 px por lado (el máximo del lienzo) y se guardan sin pérdida.
+ */
 public class Exporter {
     // Textos de relleno que están dentro de la plantilla (PlayerManifest.xml).
     // Se reemplazan por los valores reales con la MISMA longitud.
@@ -119,57 +122,48 @@ public class Exporter {
         String lab = pad(label, LABEL_PH.length());
         String vv = pad(ver, ver.length()).trim().isEmpty() ? "1.0" : pad(ver, ver.length()).trim();
         d = setStr(d, PKG_PH, PKG_OLD, pkg, true);
-        d = setStr(d, VER_PH, VER_OLD, vv, false);
-        d = rep(d, LABEL_PH, lab, "UTF-8");
-        d = rep(d, LABEL_PH, lab, "UTF-16LE");
-        return d;
+        d = setStr(d, LABEL_PH, LABEL_PH, lab, true);
+        return setStr(d, VER_PH, VER_OLD, vv, true);
     }
 
     static boolean isImg(String n) {
         n = n.toLowerCase(Locale.ROOT);
-        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg") || n.endsWith(".webp")
-                || n.endsWith(".bmp");
+        return n.endsWith(".png") || n.endsWith(".jpg") || n.endsWith(".jpeg")
+                || n.endsWith(".webp") || n.endsWith(".bmp");
     }
 
-    // mode: 0 = WebP con pérdida mínima (85%), 1 = WebP sin pérdida, 2 = no tocar
-    // Reduce la imagen si es más grande de lo que se usa en pantalla y la guarda solo si pesa menos.
-    static byte[] imageBytes(File f, float[] sz, boolean noDown, int mode) throws Exception {
+    /**
+     * Optimización a píxeles: reduce la imagen con factor entero hasta Game.MAX px
+     * por lado y la guarda sin pérdida (WebP en API 30+, PNG si no). Se devuelve
+     * la versión más ligera entre la original y la optimizada.
+     */
+    static byte[] imageBytes(File f) throws Exception {
         byte[] raw;
         try (FileInputStream fi = new FileInputStream(f)) {
             raw = readAll(fi);
         }
-        if (mode == 2 || !isImg(f.getName())) return raw;
+        if (!isImg(f.getName())) return raw;
+        BitmapFactory.Options bo = new BitmapFactory.Options();
+        bo.inJustDecodeBounds = true;
+        BitmapFactory.decodeByteArray(raw, 0, raw.length, bo);
+        if (bo.outWidth <= 0 || bo.outHeight <= 0) return raw;
+        int k = 1;
+        while (bo.outWidth / k > Game.MAX || bo.outHeight / k > Game.MAX) k *= 2;
         BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
-        if (o.outWidth <= 0 || o.outHeight <= 0) return raw;
-        Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length);
+        o.inSampleSize = k;
+        Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
         if (b == null) return raw;
-        if (!noDown && sz != null && sz[0] > 0 && sz[1] > 0) {
-            float k = Math.min(1f, Math.max(sz[0] / o.outWidth, sz[1] / o.outHeight));
-            if (k < 0.95f) {
-                b = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(o.outWidth * k)),
-                        Math.max(1, Math.round(o.outHeight * k)), true);
-            }
-        }
-        Bitmap.CompressFormat fmt;
-        int q;
-        boolean api30 = Build.VERSION.SDK_INT >= 30;
-        if (mode == 1) {
-            fmt = api30 ? Bitmap.CompressFormat.WEBP_LOSSLESS : Bitmap.CompressFormat.WEBP;
-            q = 100;
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        if (Build.VERSION.SDK_INT >= 30) {
+            b.compress(Bitmap.CompressFormat.WEBP_LOSSLESS, 100, out);
         } else {
-            fmt = api30 ? Bitmap.CompressFormat.WEBP_LOSSY : Bitmap.CompressFormat.WEBP;
-            q = 85;
+            b.compress(Bitmap.CompressFormat.PNG, 100, out);
         }
-        ByteArrayOutputStream bo = new ByteArrayOutputStream();
-        b.compress(fmt, q, bo);
-        byte[] out = bo.toByteArray();
-        return out.length > 0 && out.length < raw.length ? out : raw;
+        byte[] opt = out.toByteArray();
+        return opt.length > 0 && opt.length < raw.length ? opt : raw;
     }
 
     public static void build(Context c, String json, File adir, Set<String> used,
-                             HashMap<String, float[]> sizes, boolean noDown, int imgMode,
                              byte[] icon, String name, String ver, String pkgIn, File out) throws Exception {
         byte[] tpl;
         try (InputStream i = c.getAssets().open("template.apk")) {
@@ -177,7 +171,7 @@ public class Exporter {
         }
         byte[] md = MessageDigest.getInstance("MD5").digest(name.getBytes("UTF-8"));
         StringBuilder hex = new StringBuilder();
-        for (byte b : md) hex.append(String.format("%02x", b));
+        for (byte b : md) hex.append(String.format(Locale.US, "%02x", b));
         String pkg = pkgIn != null && !pkgIn.isEmpty() ? pkgIn : "com.gx.a" + hex.substring(0, PKG_OLD.length() - 8);
 
         File unsigned = new File(c.getCacheDir(), "unsigned.apk");
@@ -203,7 +197,7 @@ public class Exporter {
                 File f = new File(adir, a);
                 if (!f.exists()) continue;
                 zo.putNextEntry(new ZipEntry("assets/a/" + a));
-                zo.write(imageBytes(f, sizes.get(a), noDown, imgMode));
+                zo.write(imageBytes(f));
                 zo.closeEntry();
             }
         }

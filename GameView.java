@@ -8,18 +8,16 @@ import android.view.View;
 public class GameView extends View {
     public interface L {
         void sel(Game.Node n);
-        void beginEdit(Game.Node n);
+
         void moved(Game.Node n);
-        void endEdit(Game.Node n);
     }
 
     public L l;
     Game g;
-    boolean edit, wasActive = true;
-    long last;
+    boolean edit;
     Game.Node drag;
-    float lx, ly, screenX, screenY, dens = 1f;
-    int rh = -1;
+    boolean resize;
+    float lx, ly, px, py, gx, gy, gw, gh, dens = 1f;
 
     public GameView(Context c, Game g, boolean edit) {
         super(c);
@@ -31,82 +29,59 @@ public class GameView extends View {
 
     @Override
     protected void onDraw(Canvas c) {
-        long now = System.nanoTime();
-        if (!wasActive) last = 0;
-        float dt = last == 0 ? 0f : (now - last) / 1e9f;
-        last = now;
-        if (dt > 0.1f) dt = 0.1f;
-        g.update(dt);
         g.draw(c, getWidth(), getHeight());
-        if (g.layer != null) g.layer.sync(g);
-        wasActive = g.active();
-        if (wasActive) postInvalidateOnAnimation();
+        // En juego solo se redibuja cuando algo cambió: CPU en reposo = 0.
+        if (edit || g.dirty) {
+            g.dirty = false;
+            postInvalidateOnAnimation();
+        }
     }
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
         int a = e.getActionMasked();
         if (!edit) {
-            if (a == MotionEvent.ACTION_DOWN || a == MotionEvent.ACTION_POINTER_DOWN) {
-                int i = e.getActionIndex();
-                g.down(e.getPointerId(i), g.toVx(e.getX(i)), g.toVy(e.getY(i)));
-            } else if (a == MotionEvent.ACTION_MOVE) {
-                for (int i = 0; i < e.getPointerCount(); i++) {
-                    g.move(e.getPointerId(i), g.toVx(e.getX(i)), g.toVy(e.getY(i)));
-                }
-            } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_POINTER_UP) {
-                g.up(e.getPointerId(e.getActionIndex()));
-            } else if (a == MotionEvent.ACTION_CANCEL) {
-                g.upAll();
+            if (a == MotionEvent.ACTION_DOWN) {
+                g.down(g.toVx(e.getX()), g.toVy(e.getY()));
             }
             invalidate();
             return true;
         }
         float vx = g.toVx(e.getX()), vy = g.toVy(e.getY());
         if (a == MotionEvent.ACTION_DOWN) {
-            rh = -1;
-            screenX = e.getX();
-            screenY = e.getY();
-            if (g.editMode == Game.EDIT_SIZE && g.sel != null && g.sel.inOrder) {
-                rh = g.handleAt(g.sel, vx, vy, 26f * dens / Math.max(0.1f, g.sx));
-            }
-            if (rh >= 0) {
-                drag = g.sel;
-                if (drag != null && l != null) l.beginEdit(drag);
-                lx = vx;
-                ly = vy;
-                return true;
-            }
-            drag = g.hit(vx, vy, false);
+            px = e.getX();
+            py = e.getY();
             lx = vx;
             ly = vy;
-            if (l != null) {
-                l.sel(drag);
-                if (drag != null) l.beginEdit(drag);
+            resize = false;
+            drag = g.hit(vx, vy, false);
+            if (drag != null && g.sel == drag && g.handleAt(drag, vx, vy)) resize = true;
+            if (drag != null) {
+                gx = drag.x;
+                gy = drag.y;
+                gw = drag.w;
+                gh = drag.h;
             }
+            if (l != null) l.sel(drag);
         } else if (a == MotionEvent.ACTION_MOVE) {
             if (drag != null) {
-                if (rh >= 0) {
-                    g.resizeBy(drag, rh, vx - lx, vy - ly);
+                if (resize) {
+                    g.dragEdit(drag, gw + (vx - lx), gh + (vy - ly), true);
                 } else {
-                    g.dragEdit(drag, lx, ly, vx, vy);
+                    g.dragEdit(drag, gx + (vx - lx), gy + (vy - ly), false);
                 }
-                lx = vx;
-                ly = vy;
+                if (l != null) l.moved(drag);
             } else {
-                g.editorPanX += e.getX() - screenX;
-                g.editorPanY += e.getY() - screenY;
-                screenX = e.getX();
-                screenY = e.getY();
+                g.editorPanX += e.getX() - px;
+                g.editorPanY += e.getY() - py;
+                px = e.getX();
+                py = e.getY();
             }
             invalidate();
         } else if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-            if (drag != null && l != null) {
-                l.endEdit(drag);
-                l.moved(drag);
-            }
+            if (drag != null && l != null) l.moved(drag);
             drag = null;
-            rh = -1;
+            resize = false;
         }
         return true;
     }

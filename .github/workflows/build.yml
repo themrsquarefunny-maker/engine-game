@@ -1,4 +1,4 @@
-name: Motor APK — última versión v14
+name: Motor APK — versión optimizada v14
 on:
   push:
     tags: ['v14']
@@ -25,16 +25,16 @@ jobs:
           python3 -c "
           import zlib,struct
           w=h=192
-          raw=b''.join(b'\x00'+bytes([40,120,220,255])*w for _ in range(h))
+          raw=b''.join(b'\\x00'+bytes([40,120,220,255])*w for _ in range(h))
           def ch(t,d): return struct.pack('>I',len(d))+t+d+struct.pack('>I',zlib.crc32(t+d)&0xffffffff)
-          png=b'\x89PNG\r\n\x1a\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+ch(b'IDAT',zlib.compress(raw,9))+ch(b'IEND',b'')
+          png=b'\\x89PNG\\r\\n\\x1a\\n'+ch(b'IHDR',struct.pack('>IIBBBBB',w,h,8,6,0,0,0))+ch(b'IDAT',zlib.compress(raw,9))+ch(b'IEND',b'')
           open('res/mipmap-xxxhdpi/ic.png','wb').write(png)
           "
           $BT/aapt2 compile --dir res -o res.zip
 
-          # 1) Plantilla del juego (incluye VideoLayer)
+          # 1) Plantilla del juego (mínima: Game, GameView, PlayActivity)
           $BT/aapt2 link -o tpl.apk -I $PL --manifest PlayerManifest.xml --min-sdk-version 24 --target-sdk-version 28 res.zip
-          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL -d tobj Game.java GameView.java PlayActivity.java VideoLayer.java
+          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL -d tobj Game.java GameView.java PlayActivity.java
           $BT/d8 --release --min-api 24 --lib $PL --output tout $(find tobj -name '*.class')
           zip -j tpl.apk tout/classes.dex
           cp tpl.apk pack/assets/template.apk
@@ -42,7 +42,7 @@ jobs:
           # 2) Editor
           unzip -q $BT/lib/apksigner.jar 'com/android/apksig/*' -d apksig
           $BT/aapt2 link -o base.apk -I $PL --manifest AndroidManifest.xml --min-sdk-version 26 --target-sdk-version 33
-          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL:apksig -d eobj Game.java GameView.java PlayActivity.java VideoLayer.java EditorActivity.java ProjectsActivity.java Exporter.java Sign.java AssetOrdersImport.java
+          javac -encoding UTF-8 -source 8 -target 8 -classpath $PL:apksig -d eobj Game.java GameView.java PlayActivity.java EditorActivity.java ProjectsActivity.java Exporter.java Sign.java
           $BT/d8 --release --min-api 26 --lib $PL --output eout $(find eobj apksig -name '*.class')
           zip -j base.apk eout/classes.dex
           (cd pack && zip -r ../base.apk assets)
@@ -50,7 +50,7 @@ jobs:
           keytool -genkeypair -keystore k.jks -alias a -keyalg RSA -keysize 2048 -validity 10000 -storepass 123456 -keypass 123456 -dname "CN=Motor"
           $BT/apksigner sign --ks k.jks --ks-pass pass:123456 --out motor-v14.apk aligned.apk
           $BT/apksigner verify motor-v14.apk
-          zip -j motor-v14.zip motor-v14.apk herramientas/trim-assets.html DOCUMENTACION.txt
+          zip -j motor-v14.zip motor-v14.apk DOCUMENTACION.txt
           unzip -tq motor-v14.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -60,7 +60,7 @@ jobs:
         if: github.ref == 'refs/tags/v14'
         uses: softprops/action-gh-release@v2
         with:
-          name: Motor v14 — Última versión
+          name: Motor v14 — versión optimizada
           make_latest: true
           body_path: RELEASE-v14.md
           fail_on_unmatched_files: true

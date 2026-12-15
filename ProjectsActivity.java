@@ -41,7 +41,6 @@ public class ProjectsActivity extends Activity {
         getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0xFF121212));
         root = new File(getFilesDir(), "projects");
         root.mkdirs();
-        migrate();
         ScrollView sv = new ScrollView(this);
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -75,16 +74,6 @@ public class ProjectsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         refresh();
-    }
-
-    // Convierte el proyecto de la versión 1 en el primer proyecto de la lista
-    void migrate() {
-        File old = new File(getFilesDir(), "project");
-        File[] cur = root.listFiles();
-        if (old.exists() && new File(old, "game.json").exists() && (cur == null || cur.length == 0)) {
-            File dst = new File(root, "p_v1");
-            if (old.renameTo(dst)) writeText(new File(dst, "name.txt"), "Mi proyecto");
-        }
     }
 
     String readText(File f) {

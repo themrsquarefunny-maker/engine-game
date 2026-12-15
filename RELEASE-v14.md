@@ -1,11 +1,11 @@
-# Motor v14 — versión final
+# Motor v14 — versión ultra optimizada
 
-- Organiza los recursos en **Assets comunes** (importación manual) y **Assets especiales** (ZIP con PNG recortados y coordenadas del lienzo original).
-- Corrige el hit testing alfa: solo alfa exactamente cero es transparente; el alfa original del recurso se evalúa independientemente de `modulate` y la opacidad del nodo.
-- Ajusta el tamaño visible, los tiradores del editor y la vista previa de coordenadas a las órdenes de recorte.
-- Añade secciones anidadas «Al terminar» a la reproducción de audio, video y animación, además de los cambios progresivos.
-- Añade deshacer y rehacer para movimiento, rotación, tamaño, creación y eliminación de nodos.
-- Elimina el trazo adicional alrededor del viewport en el editor.
-- Incluye `motor-v14.zip` con el APK, la herramienta HTML sin conexión y la documentación.
+Motor de juegos de píxeles reducido a lo esencial, de bajísimo peso.
 
-El ZIP de recorte descargado desde la herramienta HTML es distinto al paquete de publicación. Impórtalo con el botón **Assets → Importar ZIP especial…**; los PNG aparecerán en la sección **Assets especiales**.
+- **Lienzo de 64 x 64 píxeles como máximo.** El juego se dibuja a tamaño exacto de píxeles y se amplía con escala entera (pixel-perfect, sin interpolación).
+- **Solo 2 eventos:** Al iniciar y Al presionar.
+- **Solo 2 bloques:** Cambiar variables y Cambiar imagen (BOOL, con visibilidad true/false o variable booleana).
+- **Solo 3 nodos:** Image, Label y Color.
+- **Exportación optimizada a píxeles:** las imágenes del APK se reducen con factor entero hasta 64 px por lado y se guardan sin pérdida (WebP/PNG).
+- **Sin opciones inútiles:** se eliminaron video, sonido, animaciones, físicas, colisiones, cámara, funciones, enums, clonado, tween, autoload, deshacer/rehacer y el recortador de assets.
+- `motor-v14.zip` incluye el APK del editor y `DOCUMENTACION.txt`.
